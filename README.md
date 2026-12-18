@@ -1,716 +1,143 @@
-# 📊 Telco Customer Churn Prediction
+# ChurnIQ — Telecom Customer Intelligence & Retention Platform
 
-> **An end-to-end machine learning project for predicting customer churn using the IBM Telco Customer Churn dataset — from exploratory analysis and statistical testing to model tuning, interpretability, calibration, error analysis, and production-ready pipeline persistence.**
+A full-stack **Data Analytics, Business Intelligence, and AI/ML SaaS Platform** built on the IBM Telco Customer Churn dataset (7,043 subscribers). ChurnIQ combines interactive executive KPIs, statistical churn diagnostics, calibrated Random Forest risk scoring, batch CSV predictions, and scenario-based retention ROI simulation.
 
-![Python](https://img.shields.io/badge/Python-3.10%2B-blue)
-![Scikit Learn](https://img.shields.io/badge/scikit--learn-Machine%20Learning-orange)
-![Jupyter](https://img.shields.io/badge/Jupyter-Notebook-orange)
-![Status](https://img.shields.io/badge/Status-Completed-success)
+> **Live Demo:** `https://your-churniq-app.vercel.app` *(Deploy frontend on Vercel + backend on Render using the instructions below)*
+
+![Python](https://img.shields.io/badge/Python-3.12-blue)
+![FastAPI](https://img.shields.io/badge/FastAPI-Backend-009688)
+![React](https://img.shields.io/badge/React-18%20%2B%20TypeScript-61dafb)
+![scikit-learn](https://img.shields.io/badge/scikit--learn-1.9-orange)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
 ---
 
-## 🚀 Overview
+## Key Features
 
-Customer churn is one of the most important problems for subscription-based businesses.
-
-The goal of this project is to build a machine learning system capable of identifying customers who are likely to churn, allowing businesses to proactively target high-risk customers with retention strategies.
-
-Rather than treating this as a simple model-training exercise, this project implements a **complete supervised learning workflow**, including:
-
-* Business problem framing
-* Exploratory Data Analysis
-* Data cleaning and preprocessing
-* Statistical hypothesis testing
-* Outlier analysis
-* Feature engineering
-* Multicollinearity analysis using VIF
-* Leakage-safe preprocessing pipelines
-* Class-imbalance handling
-* Multiple model families
-* Stratified cross-validation
-* Hyperparameter optimization
-* Bias/variance analysis
-* Probability calibration
-* Model interpretability
-* Error analysis
-* Model persistence
-* Raw-input prediction
-* Experiment tracking
-
-The final model is selected based on both **machine learning performance and business relevance**, rather than accuracy alone.
+- **Overview Dashboard:** Dynamic KPI cards (Total Customers, Churned Customers, Churn Rate, MRR, Revenue at Risk, Avg Tenure) with 6 interactive filters and Recharts visualizations.
+- **Customer Analytics:** Volume-weighted segmentation, Contract × Tenure priority matrix, Chi-square + Cramér's V effect sizes, Mann-Whitney U tests, and downloadable CSV reports.
+- **AI Churn Prediction:** Single-customer risk scoring (0–100%), Low/Medium/High risk tiers, calibrated confidence notes, factor attributions, and SQLite prediction history.
+- **Batch CSV Prediction:** Drag-and-drop CSV upload, schema validation, vectorized scoring, high-risk filtering, and downloadable scored CSV exports.
+- **Customer Explorer:** Searchable, sortable, paginated table of all 7,043 subscribers with a detail drawer keeping **Historical Churn** strictly separate from **Predicted Risk Score**.
+- **Retention Strategy Simulator:** Interactive ROI, net benefit, and break-even uplift calculator with SQLite scenario persistence.
+- **Model Performance:** Verified model comparison table, confusion matrix, ROC curve, Precision-Recall curve, and feature importance diagnostics.
+- **Business Insights:** Dynamically computed revenue exposure and actionable retention playbook.
 
 ---
 
-# 🎯 Problem Statement
+## System Architecture
 
-The dataset contains information about customers of a telecommunications company and whether they eventually churned.
-
-### Objective
-
-> **Predict whether a customer is likely to churn based on their demographic information, account characteristics, services, contract details, and billing information.**
-
-### Problem Type
-
-**Binary Classification**
-
-| Value | Meaning          |
-| ----- | ---------------- |
-| `Yes` | Customer churned |
-| `No`  | Customer stayed  |
-
-### Target Variable
-
-`Churn`
-
-### Dataset
-
-* **7,043 customers**
-* **21 original features**
-* Binary classification target
-* Combination of numerical and categorical variables
-
----
-
-# 💼 Business Perspective
-
-A churn prediction model is useful only if its predictions support better business decisions.
-
-This project therefore considers the different costs of prediction errors.
-
-| Prediction    | Actual Outcome | Interpretation                            |
-| ------------- | -------------- | ----------------------------------------- |
-| Predict Churn | Churn          | ✅ Correctly identifies a customer at risk |
-| Predict Stay  | Stay           | ✅ Correct prediction                      |
-| Predict Churn | Stay           | ⚠️ Unnecessary retention effort           |
-| Predict Stay  | Churn          | ❌ Missed churn opportunity                |
-
-A **false negative** can be particularly expensive because the business may completely miss an opportunity to retain a customer.
-
-For this reason, the project places greater emphasis on:
-
-* **Recall**
-* **F1-score**
-* ROC-AUC
-* Precision-Recall performance
-
-rather than relying on accuracy alone.
-
----
-
-# 🧠 Machine Learning Workflow
-
-The project follows a complete ML lifecycle:
-
-```text
-Business Problem
-       ↓
-Exploratory Data Analysis
-       ↓
-Data Cleaning
-       ↓
-Statistical Testing
-       ↓
-Outlier Analysis
-       ↓
-Feature Engineering
-       ↓
-Multicollinearity Analysis
-       ↓
-Train / Test Split
-       ↓
-Leakage-Safe Preprocessing
-       ↓
-Baseline Model
-       ↓
-Class Imbalance Handling
-       ↓
-Model Comparison
-       ↓
-5-Fold Stratified Cross-Validation
-       ↓
-Hyperparameter Tuning
-       ↓
-Bias / Variance Analysis
-       ↓
-Final Test Evaluation
-       ↓
-Probability Calibration
-       ↓
-Feature Importance
-       ↓
-Error Analysis
-       ↓
-Final Model Selection
-       ↓
-Model Persistence
-       ↓
-Prediction on Raw Input
+```mermaid
+flowchart LR
+    UI["React + TypeScript + Tailwind<br/>(Vercel)"] -->|REST JSON / CSV| API["FastAPI Backend<br/>(Render)"]
+    API -->|Loads Once at Startup| ML["Scikit-learn Pipeline<br/>(telco_churn_pipeline.joblib)"]
+    API -->|Analytics & Segmentation| SRC["src/ Analytics Modules<br/>(Pandas / SciPy)"]
+    API -->|Persists History & Scenarios| DB[("SQLite<br/>SQLAlchemy")]
+    SRC --> DATA[("IBM Telco CSV<br/>7,043 Rows")]
 ```
 
 ---
 
-# 🔎 Exploratory Data Analysis
+## Tech Stack
 
-The notebook performs a detailed exploration of the dataset before modeling.
-
-The analysis includes:
-
-* Target distribution
-* Numerical feature distributions
-* Categorical feature distributions
-* Correlation analysis
-* Churn rate comparisons
-* Boxplots
-* Missing-value analysis
-* Relationships between customer characteristics and churn
-
-Special attention is given to `TotalCharges`, which requires conversion to numeric form because the original dataset contains blank values for some customers.
+| Layer | Technologies |
+|---|---|
+| **Frontend** | React 18, TypeScript, Vite, Tailwind CSS, Recharts, Lucide React, React Router |
+| **Backend** | Python 3.12, FastAPI, Pydantic v2, Uvicorn, SQLAlchemy (SQLite) |
+| **Data & ML** | Pandas, NumPy, SciPy, Statsmodels, scikit-learn, imbalanced-learn, Joblib |
+| **Testing & BI** | Pytest, FastAPI TestClient, Power BI CSV Exports ([Guide](reports/power_bi_dashboard_guide.md)) |
 
 ---
 
-# 📐 Statistical Analysis
+## Verified Business & ML Results
 
-Categorical variables are evaluated using the **Chi-Square Test of Independence** to determine whether there is a statistically significant relationship with customer churn.
+### Business Findings (Computed from Dataset)
+- **Customer Base:** 7,043 customers | **1,869 churned (26.54%)** | 5,174 retained (73.46%).
+- **Monthly Recurring Revenue:** **\$456,116.60/month** total | **\$139,130.85/month** (30.50%) associated with churned customers.
+- **Highest-Priority Segment:** `Month-to-month × New (0–12m)` — 1,994 customers (28.31% of base), **51.35% churn rate**, **\$68,301.45/month** churned revenue (49.09% of all churned revenue).
 
-The analysis identifies important relationships involving variables such as:
+### Verified Model Comparison (Held-Out Test Set, `n = 1,409`)
 
-* `Contract`
-* `InternetService`
-* `OnlineSecurity`
-* `TechSupport`
-* `PaymentMethod`
-
-This statistical analysis is used alongside model-based feature importance rather than being treated as a replacement for predictive modeling.
-
----
-
-# 🛠️ Feature Engineering
-
-The project explores additional features including:
-
-### Average Monthly Charge
-
-A derived billing-related feature used to investigate customer spending patterns.
-
-### Tenure Groups
-
-Customers are grouped into tenure categories to investigate how customer lifetime relates to churn behavior.
-
-The notebook also performs **Variance Inflation Factor (VIF)** analysis to investigate multicollinearity.
-
-An important modeling decision is made after this analysis: highly redundant engineered variables are not unnecessarily added to the final modeling pipeline.
-
-This keeps the final feature space cleaner while preserving predictive information.
+| Model | CV Mean F1 | Accuracy | Precision | Recall | F1-Score | ROC-AUC |
+|---|---:|---:|---:|---:|---:|---:|
+| **Tuned Random Forest (Selected)** | **0.6339** | 0.7566 | 0.5288 | 0.7620 | **0.6243** | 0.8388 |
+| Tuned Logistic Regression | 0.6295 | 0.7424 | 0.5095 | **0.7861** | 0.6183 | 0.8409 |
+| Baseline Logistic Regression | — | 0.8055 | 0.6572 | 0.5588 | 0.6040 | 0.8419 |
+| Tuned Gradient Boosting | 0.5902 | **0.8062** | **0.6735** | 0.5241 | 0.5895 | **0.8434** |
 
 ---
 
-# ⚠️ Class Imbalance
+## API Documentation
 
-Customer churn is a minority-class problem in this dataset.
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/health` | Health check & ML model readiness |
+| `GET` | `/api/dashboard/overview` | Filtered KPIs and dashboard chart series |
+| `GET` | `/api/analytics/churn` | Chi-square, Mann-Whitney U, and dynamic insights |
+| `GET` | `/api/analytics/segments` | Ranked segments and Contract × Tenure matrix |
+| `GET` | `/api/analytics/revenue` | Monthly revenue exposure breakdown |
+| `GET` | `/api/customers` | Searchable, paginated customer explorer |
+| `GET` | `/api/customers/{customer_id}` | Customer profile detail |
+| `POST` | `/api/predict` | Single-customer churn prediction + explainability |
+| `POST` | `/api/predict/batch` | Batch CSV upload & scoring |
+| `GET` | `/api/predictions/history` | Saved prediction history (SQLite) |
+| `GET` | `/api/models/performance` | Verified model metrics, CM, ROC/PR curves |
+| `POST` | `/api/retention/simulate` | Retention campaign ROI & break-even simulator |
 
-Approximately:
-
-* **73%** → Customers who stayed
-* **27%** → Customers who churned
-
-This makes accuracy alone a poor metric.
-
-For example, a model predicting "No Churn" for almost everyone could still achieve high accuracy while performing poorly at actually detecting churners.
-
-Therefore, the project experiments with two approaches:
-
-### `class_weight="balanced"`
-
-Automatically increases the importance of the minority class during model training.
-
-### SMOTE
-
-Synthetic Minority Over-sampling Technique is used to generate additional minority-class training examples.
-
-SMOTE is implemented inside the appropriate pipeline so that synthetic samples are generated only from training data during cross-validation.
-
-This prevents validation/test leakage.
+Interactive OpenAPI docs are available locally at `http://127.0.0.1:8000/docs`.
 
 ---
 
-# 🤖 Models Compared
+## Local Development
 
-Six model approaches are evaluated:
-
-| Model                    | Approach                                     |
-| ------------------------ | -------------------------------------------- |
-| Logistic Regression — L1 | Linear classification with L1 regularization |
-| Logistic Regression — L2 | Linear classification with L2 regularization |
-| K-Nearest Neighbors      | Distance-based classification                |
-| Decision Tree            | Recursive rule-based splitting               |
-| Random Forest            | Ensemble of decision trees                   |
-| Gradient Boosting        | Sequential boosting of weak learners         |
-
-Every model is evaluated using the same general preprocessing and validation framework to make the comparison meaningful.
-
----
-
-# 🔬 Cross-Validation
-
-Model comparison uses:
-
-**5-Fold Stratified Cross-Validation**
-
-The primary optimization metric is:
-
-**F1-score**
-
-For every experiment, the notebook tracks:
-
-* Mean CV F1
-* CV F1 standard deviation
-* Test performance
-* Model parameters
-* Experiment notes
-
-Stratification ensures that the churn/stay distribution remains approximately consistent across validation folds.
-
----
-
-# 🎛️ Hyperparameter Tuning
-
-The strongest candidate models are further optimized using:
-
-**GridSearchCV**
-
-Hyperparameters are tuned for:
-
-* Logistic Regression
-* Random Forest
-* Gradient Boosting
-
-The same F1-based evaluation strategy is maintained during tuning to ensure consistency with the model-selection objective.
-
----
-
-# 📊 Final Results
-
-The final experiments produced the following results:
-
-| Model                        |     CV F1 |   Test F1 | Test ROC-AUC | Test Recall |
-| ---------------------------- | --------: | --------: | -----------: | ----------: |
-| 🏆 **Tuned Random Forest**   | **0.633** | **0.632** |    **0.841** |   **0.751** |
-| Tuned Logistic Regression    |     0.630 |     0.618 |        0.841 |   **0.786** |
-| Tuned Gradient Boosting      |     0.590 |     0.590 |    **0.843** |       0.524 |
-| Logistic Regression Baseline |         — |     0.604 |        0.842 |       0.559 |
-
----
-
-# 🏆 Final Model
-
-## Tuned Random Forest
-
-The **Tuned Random Forest** was selected as the final model.
-
-### Why Random Forest?
-
-It achieved:
-
-* 🥇 Best cross-validated F1-score
-* 🥇 Best test-set F1-score
-* Strong recall
-* ROC-AUC comparable to the other top models
-* Good probability calibration
-* Strong feature interpretability
-* Consistent performance between cross-validation and the held-out test set
-
-### Final Performance
-
-**Test F1:** `0.632`
-
-**Test ROC-AUC:** `0.841`
-
-**Test Recall:** `0.751`
-
-The model therefore provides a strong overall balance between identifying churners and avoiding unnecessary retention actions.
-
-Although Gradient Boosting achieved a marginally higher ROC-AUC, its recall was considerably lower. Under the business objective of minimizing missed churners, Random Forest is the more appropriate final choice.
-
----
-
-# 🔥 Key Churn Drivers
-
-Multiple independent analyses point toward several important churn signals.
-
-The strongest predictors include:
-
-### 📅 Month-to-Month Contracts
-
-Customers without long-term contracts show substantially higher churn risk.
-
-### ⏳ Low Tenure
-
-Newer customers are significantly more likely to churn than long-term customers.
-
-### 🌐 Fiber-Optic Internet
-
-Fiber-optic customers show an elevated churn pattern in this dataset.
-
-### 💰 Higher Monthly Charges
-
-Higher monthly billing is associated with increased churn risk.
-
-### 🔐 Lack of Online Security
-
-Customers without online security services show higher churn tendencies.
-
-### 🛠️ Lack of Technical Support
-
-Customers without technical support are also more likely to churn.
-
-These patterns are supported across multiple approaches including:
-
-* Exploratory analysis
-* Chi-square testing
-* Random Forest feature importance
-* Permutation importance
-
----
-
-# 🧪 Bias & Variance Analysis
-
-The notebook does not simply compare model scores.
-
-It also investigates **why models perform differently**.
-
-Learning curves and controlled Decision Tree experiments are used to demonstrate:
-
-### High Variance / Overfitting
-
-A highly complex model can perform extremely well on training data while generalizing poorly.
-
-### High Bias / Underfitting
-
-A heavily restricted model may be too simple to capture the underlying relationships in the data.
-
-This analysis helps explain the trade-off between:
-
-**Model Complexity ↔ Generalization**
-
----
-
-# 📈 Model Evaluation
-
-The final model is evaluated using multiple complementary metrics:
-
-* Accuracy
-* Precision
-* Recall
-* F1-score
-* ROC-AUC
-* Log Loss
-* Confusion Matrix
-* ROC Curve
-* Precision-Recall Curve
-
-Using multiple metrics provides a more complete picture of model performance than accuracy alone.
-
----
-
-# 🎯 Probability Calibration
-
-Classification models do not only produce class labels.
-
-They can also produce probabilities such as:
-
-> "This customer has an estimated 78% probability of churning."
-
-For that reason, the project evaluates **probability calibration**.
-
-A well-calibrated model is useful when predictions are used to:
-
-* Rank customers by risk
-* Prioritize retention campaigns
-* Define different intervention levels
-* Support business decision-making
-
----
-
-# 🔍 Model Interpretability
-
-The final Random Forest is analyzed using two complementary feature-importance methods.
-
-### Built-in Feature Importance
-
-Uses the importance values calculated by the Random Forest.
-
-### Permutation Importance
-
-Features are randomly shuffled and the resulting change in model performance is measured.
-
-Using both approaches provides a stronger understanding of which variables contribute to predictions.
-
----
-
-# 🧩 Error Analysis
-
-The project also investigates incorrectly classified customers, especially difficult or high-confidence errors.
-
-This helps identify:
-
-* Ambiguous customer profiles
-* Difficult customer segments
-* Potentially missing predictive variables
-* Limitations of the current model
-
-Error analysis is treated as an important part of the modeling process rather than simply reporting a final score.
-
----
-
-# 🔒 Leakage-Safe ML Pipeline
-
-One of the key design goals of this project is preventing **data leakage**.
-
-The preprocessing workflow uses:
-
-* `ColumnTransformer`
-* `Pipeline`
-* Numerical imputation
-* Categorical imputation
-* Feature scaling
-* One-hot encoding
-
-The preprocessing steps are fitted only on training data.
-
-This ensures that information from the validation or test set is not accidentally used during model training.
-
-This is particularly important when using:
-
-* Cross-validation
-* SMOTE
-* Hyperparameter tuning
-* Feature transformations
-
----
-
-# 💾 Model Persistence
-
-The final model pipeline is persisted using **Joblib**.
-
-The saved pipeline contains both:
-
-**Preprocessing + Model**
-
-This means a new raw customer record can be passed through the same preprocessing and prediction workflow without manually repeating:
-
-* Missing-value handling
-* Scaling
-* Categorical encoding
-* Feature transformation
-
-The notebook also includes a raw-input `predict_new()` workflow demonstrating that the final pipeline can accept customer data in its original form.
-
----
-
-# 🧾 Experiment Tracking
-
-The notebook maintains an experiment log containing information such as:
-
-* Model name
-* Hyperparameters
-* Cross-validation F1
-* Test metrics
-* Experiment notes
-
-This makes the modeling process reproducible and provides a lightweight experiment-tracking system.
-
----
-
-# 📁 Repository Structure
-
-```text
-telco-customer-churn-prediction/
-│
-├── Telco_Customer_Churn.ipynb
-│
-├── WA_Fn-UseC_-Telco-Customer-Churn.csv
-│
-├── README.md
-│
-└── telco_churn_pipeline.joblib
-```
-
-> `telco_churn_pipeline.joblib` is generated when the model-persistence section of the notebook is executed.
-
----
-
-# 🧰 Tech Stack
-
-| Technology       | Purpose                         |
-| ---------------- | ------------------------------- |
-| Python           | Core programming language       |
-| Pandas           | Data manipulation               |
-| NumPy            | Numerical computation           |
-| Matplotlib       | Visualization                   |
-| Seaborn          | Statistical visualization       |
-| Scikit-learn     | Machine learning                |
-| Imbalanced-learn | SMOTE and imbalance handling    |
-| Statsmodels      | VIF / statistical analysis      |
-| Joblib           | Model persistence               |
-| Jupyter Notebook | Development and experimentation |
-
----
-
-# ▶️ Running the Project
-
-### 1. Clone the repository
-
+### 1. Backend Setup
 ```bash
 git clone https://github.com/Harshad2321/telco-customer-churn-prediction.git
 cd telco-customer-churn-prediction
+pip install -r requirements.txt
+uvicorn backend.main:app --reload --port 8000
 ```
 
-### 2. Install dependencies
-
+### 2. Frontend Setup
 ```bash
-pip install pandas numpy matplotlib seaborn scikit-learn imbalanced-learn statsmodels joblib jupyter
+cd frontend
+npm install
+npm run dev
 ```
+Open `http://localhost:5173` in your browser. Vite proxies `/api/*` requests to `http://127.0.0.1:8000`.
 
-### 3. Launch Jupyter
-
+### 3. Run Tests & Production Build
 ```bash
-jupyter notebook
+pytest backend/tests/test_api.py -v
+cd frontend && npm run build
 ```
 
-### 4. Open
+---
 
-```text
-Telco_Customer_Churn.ipynb
-```
+## Deployment Instructions
 
-Run the notebook from top to bottom to reproduce the complete analysis.
+### Backend (Render)
+1. Push the repository to GitHub (ensure `models/telco_churn_pipeline.joblib` and `data/WA_Fn-UseC_-Telco-Customer-Churn.csv` are present).
+2. Create a new **Web Service** on Render using [render.yaml](render.yaml):
+   - **Build Command:** `pip install -r requirements.txt`
+   - **Start Command:** `uvicorn backend.main:app --host 0.0.0.0 --port $PORT`
+   - **Health Check Path:** `/api/health`
+   - **Environment Variable:** `CHURNIQ_CORS_ORIGINS=https://your-vercel-app.vercel.app`
+
+### Frontend (Vercel)
+1. Import the repository in Vercel with **Root Directory** set to `frontend`.
+2. Vercel detects Vite automatically (`npm run build`, output `dist`, SPA routing via [frontend/vercel.json](frontend/vercel.json)).
+3. Set `VITE_API_URL` to your Render backend URL (e.g. `https://churniq-api.onrender.com`).
 
 ---
 
-# 📚 Dataset
+## Screenshots
 
-This project uses the **IBM Telco Customer Churn Dataset**.
-
-**Dataset characteristics:**
-
-* 7,043 customer records
-* 21 columns
-* Demographic information
-* Account information
-* Service information
-* Billing information
-* Churn label
-
-### Source
-
-[Kaggle — IBM Telco Customer Churn Dataset](https://www.kaggle.com/datasets/blastchar/telco-customer-churn)
+> Add screenshots of the Overview Dashboard, AI Prediction, and Retention Simulator pages after running locally or deploying.
 
 ---
 
-# 🔮 Future Improvements
-
-The current project provides a strong end-to-end baseline, but several extensions could make it more production-oriented.
-
-### Potential improvements
-
-* SHAP-based explanations
-* Customer-level prediction explanations
-* Business-cost-based threshold optimization
-* Churn-risk ranking
-* Automated model monitoring
-* Data drift detection
-* Model drift detection
-* MLflow experiment tracking
-* REST API deployment
-* Batch churn prediction
-* Retention campaign integration
-* Automated retraining pipeline
-
----
-
-# 🎓 What This Project Demonstrates
-
-This project demonstrates practical understanding of the complete supervised machine learning workflow rather than only model training.
-
-### Machine Learning
-
-* Binary classification
-* Logistic Regression
-* KNN
-* Decision Trees
-* Random Forest
-* Gradient Boosting
-* Ensemble learning
-* Hyperparameter tuning
-
-### Data Science
-
-* EDA
-* Statistical testing
-* Feature engineering
-* Outlier analysis
-* Multicollinearity
-* Data preprocessing
-
-### Model Evaluation
-
-* Cross-validation
-* Precision
-* Recall
-* F1-score
-* ROC-AUC
-* Log Loss
-* Calibration
-* Confusion matrices
-* ROC curves
-* Precision-Recall curves
-
-### ML Engineering
-
-* Leakage prevention
-* Pipelines
-* ColumnTransformer
-* SMOTE
-* Model persistence
-* Raw-input prediction
-* Experiment logging
-
-### Business Thinking
-
-* Cost of false negatives
-* Churn-risk prioritization
-* Retention strategy
-* Model selection based on business objectives
-
----
-
-# 💡 Key Takeaway
-
-The main objective of this project was not simply to find a model with the highest accuracy.
-
-Instead, the project demonstrates how to move from:
-
-> **Business Problem → Data → Analysis → Statistical Validation → Modeling → Tuning → Evaluation → Interpretation → Error Analysis → Deployment Readiness**
-
-The final **Tuned Random Forest** achieved a **0.632 test F1-score**, **0.841 ROC-AUC**, and **0.751 recall**, making it the strongest overall model under the project's churn-detection objective.
-
-The project therefore serves as a complete example of a **leakage-safe, evaluation-driven supervised machine learning workflow**.
-
----
-
-## 👨‍💻 Author
-
-**Harshad Agrawal**
-
-B.Tech — Artificial Intelligence & Machine Learning
-
-Symbiosis Institute of Technology, Pune
-
----
-
-## 📄 License
-
-This project is released under the **MIT License**.
-
-Feel free to use it for learning, experimentation, research, and portfolio purposes.
+## Future Improvements
+- Per-customer SHAP TreeExplainer waterfall plots.
+- Cost-sensitive threshold optimization aligned with retention offer budgets.
+- Automated data/model drift monitoring.

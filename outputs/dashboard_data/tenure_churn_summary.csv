@@ -1,0 +1,4 @@
+Dimension,SegmentValue,CustomerCount,ChurnedCustomers,RetainedCustomers,ChurnRatePct,AvgMonthlyCharges,TotalMonthlyRevenue,ChurnedMonthlyRevenue,CustomerSharePct,ChurnedRevSharePct,VolumeTier
+Tenure Group,New (0-12m),2186,1037,1149,47.44,56.1,122629.75,68954.25,31.04,49.56,High Volume (>=20%)
+Tenure Group,Medium-Term (13-36m),1856,474,1382,25.54,63.25,117388.65,38249.6,26.35,27.49,High Volume (>=20%)
+Tenure Group,Long-Term (37-72m),3001,358,2643,11.93,72.01,216098.2,31927.0,42.61,22.95,High Volume (>=20%)

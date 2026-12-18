@@ -1,0 +1,4 @@
+Dimension,SegmentValue,CustomerCount,ChurnedCustomers,RetainedCustomers,ChurnRatePct,AvgMonthlyCharges,TotalMonthlyRevenue,ChurnedMonthlyRevenue,CustomerSharePct,ChurnedRevSharePct,VolumeTier
+Contract Type,Month-to-month,3875,1655,2220,42.71,66.4,257294.15,120847.1,55.02,86.86,High Volume (>=20%)
+Contract Type,One year,1473,166,1307,11.27,65.05,95816.6,14118.45,20.91,10.15,High Volume (>=20%)
+Contract Type,Two year,1695,48,1647,2.83,60.77,103005.85,4165.3,24.07,2.99,High Volume (>=20%)
