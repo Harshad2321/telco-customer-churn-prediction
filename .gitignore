@@ -15,8 +15,17 @@ ENV/
 
 # Environment & Local DB
 .env
+.env.*
+!.env.example
+*.pem
+*.key
 *.db
 backend/*.db
+
+# Metaflow local datastore & generated pipeline run artifacts
+.metaflow/
+metaflow_pipeline/artifacts/
+metaflow_pipeline/**/*.joblib
 
 # Frontend build & dependencies
 frontend/node_modules/

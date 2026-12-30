@@ -10,6 +10,7 @@ services:
       METAFLOW_HOME: /app/.metaflow
       USERNAME: churniq
       METAFLOW_USER: churniq
+      GIT_COMMIT_SHA: ${GIT_COMMIT_SHA:-}
     volumes:
       - ../data:/app/data:ro
       - ./artifacts:/app/metaflow_pipeline/artifacts

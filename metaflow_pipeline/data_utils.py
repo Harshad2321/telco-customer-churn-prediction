@@ -1,4 +1,4 @@
-"""Data ingestion, validation, preprocessing, CV, splitting, and metric utilities.
+"""Data ingestion, validation, provenance, CV, splitting, and metric utilities.
 
 Reuses ChurnIQ's existing ``src.data_cleaning`` module so raw data loading
 and cleaning remain consistent with the main repository without modifying it.
@@ -6,11 +6,14 @@ and cleaning remain consistent with the main repository without modifying it.
 
 from __future__ import annotations
 
+import hashlib
 import importlib.metadata
+import os
 import platform
+import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -81,8 +84,8 @@ HISTORICAL_TEST_SPLIT_DISCLOSURE: str = (
     "in prior ChurnIQ experiments (including earlier Metaflow run 1798637361087581). "
     "It must NOT be described as a fresh, untouched blind test set. "
     "Model selection in this pipeline uses stratified 5-fold cross-validation strictly on the "
-    "80% development split (5,634 rows), but final test metrics remain historical benchmark "
-    "estimates until new, unseen customer data is collected."
+    "80% development split (5,634 rows), so final test-split metrics must be reported as a "
+    "retrospective evaluation until genuinely new customer data is available."
 )
 
 TRACKED_PACKAGES: List[str] = [
@@ -96,14 +99,49 @@ TRACKED_PACKAGES: List[str] = [
 ]
 
 
+def compute_file_sha256(filepath: Path | str) -> str:
+    """Compute SHA-256 hex digest of a file for dataset provenance."""
+    path = Path(filepath)
+    if not path.exists():
+        raise FileNotFoundError(f"File not found for hashing: {path}")
+    hasher = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(65536), b""):
+            hasher.update(chunk)
+    return hasher.hexdigest()
+
+
+def get_git_commit_sha(cwd: Optional[Path] = None) -> Optional[str]:
+    """Return the current Git commit SHA from env or local repo, if available."""
+    env_sha = os.getenv("GIT_COMMIT_SHA", "").strip()
+    if env_sha:
+        return env_sha
+    try:
+        result = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=str(cwd or PROJECT_ROOT),
+            capture_output=True,
+            text=True,
+            check=True,
+            timeout=5,
+        )
+        sha = result.stdout.strip()
+        return sha or None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
 def ingest_data(data_path: Path | str | None = None) -> pd.DataFrame:
     """Load the raw IBM Telco Customer Churn dataset using src.data_cleaning."""
     resolved = Path(data_path) if data_path is not None else DEFAULT_DATA_PATH
     return load_raw_data(resolved)
 
 
-def validate_raw_data(df: pd.DataFrame) -> Dict[str, Any]:
-    """Validate schema, target values, emptiness, and basic data quality.
+def validate_raw_data(
+    df: pd.DataFrame,
+    allow_duplicate_ids: bool = False,
+) -> Dict[str, Any]:
+    """Validate schema, target values, duplicates, emptiness, and value bounds.
 
     Raises ValueError on critical contract violations so the Metaflow DAG
     fails fast before training begins.
@@ -132,6 +170,10 @@ def validate_raw_data(df: pd.DataFrame) -> Dict[str, Any]:
 
     duplicate_rows = int(df.duplicated().sum())
     duplicate_ids = int(df[ID_COLUMN].duplicated().sum())
+    if duplicate_ids > 0 and not allow_duplicate_ids:
+        raise ValueError(
+            f"Duplicate values detected in '{ID_COLUMN}': {duplicate_ids} duplicate ID(s)."
+        )
 
     total_charges_coerced = pd.to_numeric(
         df["TotalCharges"].astype(str).str.strip(), errors="coerce"
@@ -152,6 +194,7 @@ def validate_raw_data(df: pd.DataFrame) -> Dict[str, Any]:
         "column_count": int(df.shape[1]),
         "duplicate_rows": duplicate_rows,
         "duplicate_customer_ids": duplicate_ids,
+        "allow_duplicate_ids": bool(allow_duplicate_ids),
         "missing_total_charges_after_coercion": blank_total_charges,
         "churn_positive_rate": round(churn_rate, 6),
         "required_columns_verified": len(REQUIRED_RAW_COLUMNS),
@@ -214,6 +257,7 @@ def split_stratified(
         "test_rows": int(len(X_test)),
         "dev_churn_rate": round(float(y_dev.mean()), 6),
         "test_churn_rate": round(float(y_test.mean()), 6),
+        "evaluation_type": "retrospective",
         "test_split_is_fresh_untouched": False,
         "test_split_disclosure": HISTORICAL_TEST_SPLIT_DISCLOSURE,
     }
@@ -319,7 +363,10 @@ def evaluate_cross_validation(
 
 
 def select_best_model_by_cv(results: List[Dict[str, Any]]) -> Dict[str, Any]:
-    """Select the best model by mean CV recall, breaking ties by mean F1 then ROC-AUC."""
+    """Select the best model by mean CV recall, breaking ties by mean F1 then ROC-AUC.
+
+    Intentionally reads only ``r["cv_metrics"]`` so any test-set metrics are ignored.
+    """
     if not results:
         raise ValueError("Cannot select a best model from an empty results list.")
 

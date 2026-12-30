@@ -1,11 +1,11 @@
 """Metaflow DAG for ChurnIQ using 5-fold CV selection and single-model refit.
 
 DAG topology:
-    start (ingest, validate, capture environment & disclosure)
+    start (ingest, validate, dataset hash, git commit, env & disclosure)
       -> preprocess (clean & stratified dev/test split)
       -> train_model [foreach model_names, @retry] (5-fold CV on dev split ONLY)
       -> join_models (compare CV metrics, select best by mean CV recall)
-      -> refit_and_evaluate (refit ONLY selected model on full dev; eval on test split)
+      -> refit_and_evaluate (refit ONLY selected model on full dev; retrospective test eval)
       -> persist_artifacts (export to artifacts/<run_id>/ + Metaflow datastore)
       -> end (final summary & historical test-split disclosure)
 
@@ -43,8 +43,10 @@ from metaflow_pipeline.data_utils import (  # noqa: E402
     DEFAULT_DATA_PATH,
     HISTORICAL_TEST_SPLIT_DISCLOSURE,
     collect_environment_info,
+    compute_file_sha256,
     evaluate_cross_validation,
     evaluate_predictions,
+    get_git_commit_sha,
     ingest_data,
     preprocess_dataset,
     resolve_run_output_dir,
@@ -96,9 +98,12 @@ class ChurnIQTrainFlow(FlowSpec):
 
     @step
     def start(self):
-        """Step 1: Ingest raw dataset, validate schema, capture exact versions."""
+        """Step 1: Ingest dataset, validate schema, record provenance & versions."""
         self.run_started_at = datetime.now(timezone.utc).isoformat()
-        self.data_path_resolved = str(Path(self.data_path).resolve())
+        resolved_path = Path(self.data_path).resolve()
+        self.data_path_resolved = str(resolved_path)
+        self.dataset_sha256 = compute_file_sha256(resolved_path)
+        self.git_commit = get_git_commit_sha()
         self.test_split_disclosure = HISTORICAL_TEST_SPLIT_DISCLOSURE
         self.environment_info = collect_environment_info()
 
@@ -111,12 +116,17 @@ class ChurnIQTrainFlow(FlowSpec):
             "Validation passed: "
             f"{self.raw_validation['row_count']} rows, "
             f"{self.raw_validation['column_count']} columns, "
+            f"{self.raw_validation['duplicate_customer_ids']} duplicate IDs, "
             f"{self.raw_validation['missing_total_charges_after_coercion']} blank TotalCharges rows, "
             f"churn rate = {self.raw_validation['churn_positive_rate']:.4f}"
         )
-        print(f"Environment captured: Python {self.environment_info['python_version']}, "
-              f"key packages = {self.environment_info['key_packages']}")
-        print(f"DISCLOSURE: {self.test_split_disclosure}")
+        print(f"Dataset SHA-256: {self.dataset_sha256}")
+        print(f"Git commit     : {self.git_commit or 'unavailable'}")
+        print(
+            f"Environment    : Python {self.environment_info['python_version']}, "
+            f"key packages = {self.environment_info['key_packages']}"
+        )
+        print(f"DISCLOSURE     : {self.test_split_disclosure}")
         self.next(self.preprocess)
 
     @step
@@ -179,6 +189,9 @@ class ChurnIQTrainFlow(FlowSpec):
         cv_seconds = round(time.perf_counter() - t0, 3)
         cv_metrics["cv_seconds"] = cv_seconds
         cv_metrics["retry_count"] = retry_count
+        cv_metrics["model_params"] = build_model_pipeline(
+            model_name, random_state=self.random_state
+        ).named_steps["classifier"].get_params()
 
         self.model_name = model_name
         self.cv_metrics = cv_metrics
@@ -200,6 +213,8 @@ class ChurnIQTrainFlow(FlowSpec):
             include=[
                 "run_started_at",
                 "data_path_resolved",
+                "dataset_sha256",
+                "git_commit",
                 "test_split_disclosure",
                 "environment_info",
                 "raw_validation",
@@ -216,12 +231,14 @@ class ChurnIQTrainFlow(FlowSpec):
         branch_results: List[Dict[str, Any]] = []
         cv_comparison_records: List[Dict[str, Any]] = []
         cv_fold_records: List[Dict[str, Any]] = []
+        model_configs: Dict[str, Dict[str, Any]] = {}
         retry_summary: Dict[str, int] = {}
 
         for branch in inputs:
             cv_m = branch.cv_metrics
             branch_results.append({"model_name": branch.model_name, "cv_metrics": cv_m})
             retry_summary[branch.model_name] = int(branch.retry_count)
+            model_configs[branch.model_name] = cv_m.get("model_params", {})
             cv_comparison_records.append(
                 {
                     "model_name": branch.model_name,
@@ -258,6 +275,7 @@ class ChurnIQTrainFlow(FlowSpec):
         best_entry = select_best_model_by_cv(branch_results)
         self.best_model_name = best_entry["model_name"]
         self.best_cv_metrics = best_entry["cv_metrics"]
+        self.model_configs = model_configs
         self.retry_summary = retry_summary
         self.cv_comparison_records = sorted(
             cv_comparison_records,
@@ -285,7 +303,7 @@ class ChurnIQTrainFlow(FlowSpec):
 
     @step
     def refit_and_evaluate(self):
-        """Step 6: Refit ONLY the selected model on full dev data; evaluate on test split."""
+        """Step 6: Refit ONLY the selected model on full dev data; evaluate retrospectively."""
         if os.getenv("CHURNIQ_SIMULATE_REFIT_FAILURE", "").strip() == "1":
             raise RuntimeError(
                 "Simulated hard failure in refit_and_evaluate "
@@ -308,24 +326,26 @@ class ChurnIQTrainFlow(FlowSpec):
         test_metrics["refit_seconds"] = refit_seconds
         test_metrics["dev_rows_used_for_refit"] = int(len(self.X_dev))
         test_metrics["test_rows_evaluated"] = int(len(self.X_test))
+        test_metrics["evaluation_type"] = "retrospective"
 
         self.best_pipeline = best_pipeline
+        self.best_model_params = best_pipeline.named_steps["classifier"].get_params()
         self.best_test_metrics = test_metrics
-        self.best_metrics = test_metrics  # Convenience alias for generic tooling
+        self.best_metrics = test_metrics
 
-        # Drop raw split DataFrames so persist_artifacts/end snapshots stay compact
         del self.X_dev, self.y_dev, self.X_test, self.y_test
 
-        print(f"\n=== Single-Model Refit & Designated Test-Split Evaluation ===")
+        print("\n=== Single-Model Refit & Retrospective Designated Test-Split Evaluation ===")
         print(f"Selected Model     : {self.best_model_name} (refit in {refit_seconds:.2f}s)")
         print(
-            f"Historical Test    : Recall={test_metrics['recall']:.4f}, "
+            f"Retrospective Test : Recall={test_metrics['recall']:.4f}, "
             f"F1={test_metrics['f1_score']:.4f}, "
             f"Precision={test_metrics['precision']:.4f}, "
             f"ROC-AUC={test_metrics['roc_auc']:.4f}, "
             f"Accuracy={test_metrics['accuracy']:.4f}, "
             f"LogLoss={test_metrics['log_loss']:.4f}"
         )
+        print(f"Confusion Matrix   : {test_metrics['confusion_matrix']}")
         print(f"DISCLOSURE         : {self.test_split_disclosure}")
         self.next(self.persist_artifacts)
 
@@ -336,24 +356,54 @@ class ChurnIQTrainFlow(FlowSpec):
         run_out_dir.mkdir(parents=True, exist_ok=True)
 
         model_file = run_out_dir / "best_model_pipeline.joblib"
-        metrics_file = run_out_dir / "run_metrics.json"
-        cv_comparison_file = run_out_dir / "model_comparison_cv.csv"
+        cv_results_file = run_out_dir / "cv_results.json"
         cv_folds_file = run_out_dir / "cv_folds.csv"
-        metadata_file = run_out_dir / "run_metadata.json"
+        cv_comparison_file = run_out_dir / "model_comparison_cv.csv"
+        metrics_file = run_out_dir / "run_metrics.json"
+        cm_file = run_out_dir / "confusion_matrix.json"
         environment_file = run_out_dir / "environment.json"
+        metadata_file = run_out_dir / "run_metadata.json"
 
         joblib.dump(self.best_pipeline, model_file)
         pd.DataFrame(self.cv_comparison_records).to_csv(cv_comparison_file, index=False)
         pd.DataFrame(self.cv_fold_records).to_csv(cv_folds_file, index=False)
         environment_file.write_text(json.dumps(self.environment_info, indent=2), encoding="utf-8")
 
+        cv_results_payload = {
+            "flow_name": current.flow_name,
+            "run_id": current.run_id,
+            "cv_splits": self.cv_splits,
+            "random_state": self.random_state,
+            "selection_criterion": self.selection_criterion,
+            "best_model_name": self.best_model_name,
+            "summary": self.cv_comparison_records,
+            "folds": self.cv_fold_records,
+        }
+        cv_results_file.write_text(json.dumps(cv_results_payload, indent=2), encoding="utf-8")
+
+        cm = self.best_test_metrics["confusion_matrix"]
+        total_eval = cm["tn"] + cm["fp"] + cm["fn"] + cm["tp"]
+        cm_payload = {
+            "flow_name": current.flow_name,
+            "run_id": current.run_id,
+            "model_name": self.best_model_name,
+            "evaluation_type": "retrospective",
+            "labels": ["No Churn (0)", "Churn (1)"],
+            "matrix": [[cm["tn"], cm["fp"]], [cm["fn"], cm["tp"]]],
+            "counts": cm,
+            "total_samples": total_eval,
+        }
+        cm_file.write_text(json.dumps(cm_payload, indent=2), encoding="utf-8")
+
         run_metrics_payload = {
             "flow_name": current.flow_name,
             "run_id": current.run_id,
+            "evaluation_type": "retrospective",
             "selection_criterion": self.selection_criterion,
             "test_split_is_fresh_untouched": False,
             "test_split_disclosure": self.test_split_disclosure,
             "best_model_name": self.best_model_name,
+            "best_model_params": self.best_model_params,
             "best_cv_metrics": self.best_cv_metrics,
             "best_test_metrics": self.best_test_metrics,
             "all_models_cv": self.cv_comparison_records,
@@ -366,7 +416,14 @@ class ChurnIQTrainFlow(FlowSpec):
             "run_id": current.run_id,
             "run_started_at": self.run_started_at,
             "run_completed_at": datetime.now(timezone.utc).isoformat(),
-            "data_path": self.data_path_resolved,
+            "git_commit": self.git_commit,
+            "dataset": {
+                "path": self.data_path_resolved,
+                "sha256": self.dataset_sha256,
+                "rows": self.raw_validation["row_count"],
+                "columns": self.raw_validation["column_count"],
+            },
+            "evaluation_type": "retrospective",
             "test_split_is_fresh_untouched": False,
             "test_split_disclosure": self.test_split_disclosure,
             "raw_validation": self.raw_validation,
@@ -377,15 +434,18 @@ class ChurnIQTrainFlow(FlowSpec):
                 "cv_splits": self.cv_splits,
                 "random_state": self.random_state,
             },
+            "model_configs": self.model_configs,
             "retry_summary": self.retry_summary,
             "python_version": self.environment_info["python_version"],
             "key_packages": self.environment_info["key_packages"],
             "exported_dir": str(run_out_dir),
             "exported_files": {
                 "best_model_pipeline": str(model_file),
-                "run_metrics": str(metrics_file),
-                "model_comparison_cv": str(cv_comparison_file),
+                "cv_results": str(cv_results_file),
                 "cv_folds": str(cv_folds_file),
+                "model_comparison_cv": str(cv_comparison_file),
+                "run_metrics": str(metrics_file),
+                "confusion_matrix": str(cm_file),
                 "environment": str(environment_file),
                 "run_metadata": str(metadata_file),
             },
@@ -402,6 +462,8 @@ class ChurnIQTrainFlow(FlowSpec):
         """Final step: Print a concise summary of the completed Metaflow run."""
         print("\n=== ChurnIQTrainFlow Completed ===")
         print(f"Flow / Run ID     : {current.flow_name} / {current.run_id}")
+        print(f"Git Commit        : {self.git_commit or 'unavailable'}")
+        print(f"Dataset SHA-256   : {self.dataset_sha256}")
         print(f"Selected Model    : {self.best_model_name}")
         print(
             f"Mean CV Metrics   : Recall={self.best_cv_metrics['mean_recall']:.4f} "
@@ -414,7 +476,7 @@ class ChurnIQTrainFlow(FlowSpec):
             f"F1={self.best_test_metrics['f1_score']:.4f}, "
             f"ROC-AUC={self.best_test_metrics['roc_auc']:.4f}"
         )
-        print("*Historical designated test split (already examined in prior experiments).")
+        print("*Retrospective evaluation on historical designated test split.")
         print(f"Artifacts Dir     : {self.run_output_dir}")
 
 
