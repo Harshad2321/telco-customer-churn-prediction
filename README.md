@@ -297,6 +297,7 @@ npm run build
 ## 14. Future Roadmap
 
 - **Completed:** Leakage-safe Random Forest pipeline, statistical & segmentation modules, FastAPI backend with SQLite persistence, vectorized batch CSV scoring, light enterprise React dashboard, ROI retention simulator, Power BI CSV exports, and Render/Vercel configs.
+- **Standalone Metaflow Integration:** An independent, Dockerized Metaflow training pipeline (`metaflow_pipeline/`) demonstrating stratified 5-fold CV selection, parallel `foreach`, `@retry`/`resume` recovery, run-ID-scoped artifacts, and Client API inspection is documented in [metaflow_pipeline/README.md](metaflow_pipeline/README.md). *(Personal learning project using Metaflow — not an official upstream Metaflow contribution.)*
 - **Planned:** Per-customer SHAP TreeExplainer waterfall plots, cost-sensitive decision-threshold optimization, and automated data/model drift monitoring.
 
 ---
