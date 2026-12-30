@@ -1,0 +1,46 @@
+services:
+  metaflow-pipeline:
+    build:
+      context: ..
+      dockerfile: metaflow_pipeline/Dockerfile
+    image: churniq-metaflow:latest
+    container_name: churniq-metaflow-run
+    environment:
+      PYTHONPATH: /app
+      METAFLOW_HOME: /app/.metaflow
+      USERNAME: churniq
+      METAFLOW_USER: churniq
+    volumes:
+      - ../data:/app/data:ro
+      - ./artifacts:/app/metaflow_pipeline/artifacts
+      - ../.metaflow:/app/.metaflow
+    command: >
+      python metaflow_pipeline/churn_flow.py run
+      --data_path /app/data/WA_Fn-UseC_-Telco-Customer-Churn.csv
+      --output_dir /app/metaflow_pipeline/artifacts
+
+  metaflow-inspect:
+    build:
+      context: ..
+      dockerfile: metaflow_pipeline/Dockerfile
+    image: churniq-metaflow:latest
+    profiles: ["tools"]
+    environment:
+      PYTHONPATH: /app
+      METAFLOW_HOME: /app/.metaflow
+      USERNAME: churniq
+      METAFLOW_USER: churniq
+    volumes:
+      - ../.metaflow:/app/.metaflow:ro
+    command: python metaflow_pipeline/inspect_runs.py --latest
+
+  metaflow-tests:
+    build:
+      context: ..
+      dockerfile: metaflow_pipeline/Dockerfile
+    image: churniq-metaflow:latest
+    profiles: ["tools"]
+    environment:
+      PYTHONPATH: /app
+      METAFLOW_HOME: /app/.metaflow
+    command: pytest metaflow_pipeline/tests/test_pipeline.py -v

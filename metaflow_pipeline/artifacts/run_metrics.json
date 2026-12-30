@@ -1,0 +1,80 @@
+{
+  "flow_name": "ChurnIQTrainFlow",
+  "run_id": "1798637361087581",
+  "selection_criterion": "Highest churn-class recall (pos_label=1); ties broken by F1-score then ROC-AUC.",
+  "best_model_name": "logistic_regression_balanced",
+  "best_metrics": {
+    "model_name": "logistic_regression_balanced",
+    "accuracy": 0.7381,
+    "precision": 0.5043,
+    "recall": 0.7834,
+    "f1_score": 0.6136,
+    "roc_auc": 0.8413,
+    "log_loss": 0.4969,
+    "confusion_matrix": {
+      "tn": 747,
+      "fp": 288,
+      "fn": 81,
+      "tp": 293
+    },
+    "train_seconds": 0.091
+  },
+  "all_models": [
+    {
+      "model_name": "logistic_regression_balanced",
+      "accuracy": 0.7381,
+      "precision": 0.5043,
+      "recall": 0.7834,
+      "f1_score": 0.6136,
+      "roc_auc": 0.8413,
+      "log_loss": 0.4969,
+      "train_seconds": 0.091,
+      "tn": 747,
+      "fp": 288,
+      "fn": 81,
+      "tp": 293
+    },
+    {
+      "model_name": "random_forest_balanced",
+      "accuracy": 0.7566,
+      "precision": 0.5288,
+      "recall": 0.762,
+      "f1_score": 0.6243,
+      "roc_auc": 0.8388,
+      "log_loss": 0.4776,
+      "train_seconds": 0.764,
+      "tn": 781,
+      "fp": 254,
+      "fn": 89,
+      "tp": 285
+    },
+    {
+      "model_name": "logistic_regression_baseline",
+      "accuracy": 0.8055,
+      "precision": 0.6572,
+      "recall": 0.5588,
+      "f1_score": 0.604,
+      "roc_auc": 0.8419,
+      "log_loss": 0.4205,
+      "train_seconds": 0.084,
+      "tn": 926,
+      "fp": 109,
+      "fn": 165,
+      "tp": 209
+    },
+    {
+      "model_name": "gradient_boosting",
+      "accuracy": 0.8055,
+      "precision": 0.6761,
+      "recall": 0.5134,
+      "f1_score": 0.5836,
+      "roc_auc": 0.8455,
+      "log_loss": 0.4164,
+      "train_seconds": 1.028,
+      "tn": 943,
+      "fp": 92,
+      "fn": 182,
+      "tp": 192
+    }
+  ]
+}

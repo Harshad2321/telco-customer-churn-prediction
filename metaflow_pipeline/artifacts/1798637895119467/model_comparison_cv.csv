@@ -1,0 +1,5 @@
+model_name,n_splits,mean_recall,std_recall,mean_f1_score,std_f1_score,mean_roc_auc,std_roc_auc,mean_precision,mean_accuracy,mean_log_loss,cv_seconds,retry_count
+logistic_regression_balanced,5,0.8013,0.0424,0.6279,0.026,0.846,0.0138,0.5165,0.7481,0.4909,0.614,0
+random_forest_balanced,5,0.7605,0.031,0.6339,0.0216,0.8432,0.0098,0.5436,0.767,0.472,3.05,0
+logistic_regression_baseline,5,0.5431,0.046,0.5923,0.0331,0.8462,0.014,0.6529,0.8021,0.4167,0.476,0
+gradient_boosting,5,0.5251,0.029,0.587,0.0261,0.8494,0.0129,0.6659,0.8041,0.412,4.033,0
